@@ -2,10 +2,6 @@ package com.example.spot.repository;
 
 import com.example.spot.config.MongoConfig;
 import com.example.spot.dto.SpotDto;
-import com.example.spot.observability.InstanaTracing;
-import com.instana.sdk.annotation.Span;
-import com.instana.sdk.annotation.TagParam;
-import com.instana.sdk.support.SpanSupport;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.Filters;
 import jakarta.annotation.PostConstruct;
@@ -63,15 +59,9 @@ public class SpotRepository {
         }
     }
 
-    @Span(type = Span.Type.INTERMEDIATE, value = InstanaTracing.SPOT_DB_LIST_SPAN, capturedStackFrames = 5)
     public List<SpotDto> findAll() {
-        InstanaTracing.method(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LIST_SPAN, SpotRepository.class.getName(), "findAll");
-        InstanaTracing.mongoExit(InstanaTracing.SPOT_DB_LIST_SPAN, COLLECTION, "find");
         if (!mongoConfig.isAvailable()) {
-            RuntimeException ex = new RuntimeException("MongoDB unavailable - using fallback spots");
-            LOGGER.error("[SPOT-DB] findAll failed - database unavailable", ex);
-            InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LIST_SPAN, ex);
-            SpanSupport.annotate("tags.spot.source", "fallback");
+            LOGGER.error("[SPOT-DB] findAll failed - database unavailable");
             return FALLBACK_SPOTS;
         }
         try {
@@ -80,41 +70,27 @@ public class SpotRepository {
             for (Document doc : collection.find()) {
                 spots.add(toDto(doc));
             }
-            SpanSupport.annotate("tags.spot.source", spots.isEmpty() ? "fallback" : "mongodb");
             return spots.isEmpty() ? FALLBACK_SPOTS : spots;
         } catch (Exception e) {
             LOGGER.error("[SPOT-DB] findAll query failed, using fallback: " + e.getMessage(), e);
-            InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LIST_SPAN, e);
-            SpanSupport.annotate("tags.spot.source", "fallback");
             return FALLBACK_SPOTS;
         }
     }
 
-    @Span(type = Span.Type.INTERMEDIATE, value = InstanaTracing.SPOT_DB_LOOKUP_SPAN, capturedStackFrames = 5)
-    public Optional<SpotDto> findById(@TagParam("spot_id") String spotId) {
-        InstanaTracing.method(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LOOKUP_SPAN, SpotRepository.class.getName(), "findById");
-        InstanaTracing.mongoExit(InstanaTracing.SPOT_DB_LOOKUP_SPAN, COLLECTION, "findOne");
-        SpanSupport.annotate("tags.spot.id", spotId);
+    public Optional<SpotDto> findById(String spotId) {
         if (!mongoConfig.isAvailable()) {
-            RuntimeException ex = new RuntimeException("MongoDB unavailable - using fallback for spotId=" + spotId);
-            LOGGER.error("[SPOT-DB] findById failed - database unavailable, spotId: " + spotId, ex);
-            InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LOOKUP_SPAN, ex);
-            SpanSupport.annotate("tags.spot.source", "fallback");
+            LOGGER.error("[SPOT-DB] findById failed - database unavailable, spotId: " + spotId);
             return FALLBACK_SPOTS.stream().filter(s -> s.getSpotId().equals(spotId)).findFirst();
         }
         try {
             MongoCollection<Document> collection = mongoConfig.getDatabase().getCollection(COLLECTION);
             Document doc = collection.find(Filters.eq("spotId", spotId)).first();
             if (doc != null) {
-                SpanSupport.annotate("tags.spot.source", "mongodb");
                 return Optional.of(toDto(doc));
             }
-            SpanSupport.annotate("tags.spot.source", "fallback");
             return FALLBACK_SPOTS.stream().filter(s -> s.getSpotId().equals(spotId)).findFirst();
         } catch (Exception e) {
             LOGGER.error("[SPOT-DB] findById query failed, spotId=" + spotId + ": " + e.getMessage(), e);
-            InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LOOKUP_SPAN, e);
-            SpanSupport.annotate("tags.spot.source", "fallback");
             return FALLBACK_SPOTS.stream().filter(s -> s.getSpotId().equals(spotId)).findFirst();
         }
     }

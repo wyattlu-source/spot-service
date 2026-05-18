@@ -1,9 +1,7 @@
 package com.example.spot.resource;
 
 import com.example.spot.dto.SpotDto;
-import com.example.spot.observability.InstanaTracing;
 import com.example.spot.repository.SpotRepository;
-import com.instana.sdk.annotation.Span;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -35,7 +33,6 @@ public class SpotResource {
             return spots;
         } catch (Exception e) {
             LOGGER.error("[SPOT] getSpots failed: " + e.getMessage(), e);
-            InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LIST_SPAN, e);
             throw e;
         }
     }
@@ -46,16 +43,13 @@ public class SpotResource {
         try {
             return spotRepository.findById(spotId)
                     .orElseThrow(() -> {
-                        NotFoundException ex = new NotFoundException("Spot not found: " + spotId);
                         LOGGER.warn("[SPOT] spot not found: " + spotId);
-                        InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LOOKUP_SPAN, ex);
-                        return ex;
+                        return new NotFoundException("Spot not found: " + spotId);
                     });
         } catch (NotFoundException e) {
             throw e;
         } catch (Exception e) {
             LOGGER.error("[SPOT] getSpot failed for spotId=" + spotId + ": " + e.getMessage(), e);
-            InstanaTracing.error(Span.Type.INTERMEDIATE, InstanaTracing.SPOT_DB_LOOKUP_SPAN, e);
             throw e;
         }
     }
